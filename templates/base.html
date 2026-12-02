@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}TaskFlow — Task Management Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- Mobile Sidebar Backdrop -->
+        <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar" aria-label="Main Navigation">
+            <div class="sidebar-header">
+                <a href="{{ url_for('home') }}" class="brand">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 11l3 3L22 4"></path>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                        </svg>
+                    </span>
+                    <span class="brand-text">
+                        <span class="brand-name">TaskFlow</span>
+                        <span class="brand-tag">Workspace</span>
+                    </span>
+                </a>
+                <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close navigation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="sidebar-action">
+                <button type="button" class="btn btn-primary btn-block" data-action="open-create">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>New Task</span>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <p class="nav-label">Overview</p>
+                    <a href="{{ url_for('home') }}"
+                       class="nav-item {% if filters.status == 'All' and filters.category == 'All' and filters.priority == 'All' and not filters.q %}active{% endif %}">
+                        <span class="nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+                                <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+                                <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Dashboard</span>
+                        <span class="nav-count">{{ stats.total }}</span>
+                    </a>
+
+                    <a href="{{ url_for('home', status='Pending') }}"
+                       class="nav-item {% if filters.status == 'Pending' and filters.category == 'All' %}active{% endif %}">
+                        <span class="nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <polyline points="12 6 12 12 16 14"></polyline>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Pending</span>
+                        <span class="nav-count">{{ stats.pending }}</span>
+                    </a>
+
+                    <a href="{{ url_for('home', status='Completed') }}"
+                       class="nav-item {% if filters.status == 'Completed' and filters.category == 'All' %}active{% endif %}">
+                        <span class="nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Completed</span>
+                        <span class="nav-count">{{ stats.completed }}</span>
+                    </a>
+
+                    <a href="{{ url_for('home', status='Overdue') }}"
+                       class="nav-item {% if filters.status == 'Overdue' and filters.category == 'All' %}active{% endif %}">
+                        <span class="nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                <line x1="12" y1="9" x2="12" y2="13"></line>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Overdue</span>
+                        <span class="nav-count {% if stats.overdue > 0 %}nav-count-danger{% endif %}">{{ stats.overdue }}</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <p class="nav-label">Categories</p>
+                    {% for cat in categories %}
+                    <a href="{{ url_for('home', category=cat) }}"
+                       class="nav-item {% if filters.category == cat %}active{% endif %}">
+                        <span class="category-dot category-dot-{{ cat|lower }}" aria-hidden="true"></span>
+                        <span class="nav-text">{{ cat }}</span>
+                        <span class="nav-count">{{ stats.category_counts.get(cat, 0) }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-progress-card">
+                    <div class="sidebar-progress-head">
+                        <span>Overall Progress</span>
+                        <strong>{{ stats.completion_pct }}%</strong>
+                    </div>
+                    <div class="mini-progress-track">
+                        <div class="mini-progress-fill" style="width: {{ stats.completion_pct }}%;"></div>
+                    </div>
+                    <p class="sidebar-progress-meta">{{ stats.completed }} of {{ stats.total }} tasks completed</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="main-wrapper">
+            <!-- Top Navigation Bar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" class="icon-btn mobile-menu-btn" id="sidebar-toggle" aria-label="Open navigation">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <div>
+                        <h1 class="page-title">
+                            {% if filters.category != 'All' %}
+                                {{ filters.category }} Tasks
+                            {% elif filters.status != 'All' %}
+                                {{ filters.status }} Tasks
+                            {% elif filters.priority != 'All' %}
+                                {{ filters.priority }} Priority Tasks
+                            {% elif filters.q %}
+                                Search Results
+                            {% else %}
+                                Dashboard Overview
+                            {% endif %}
+                        </h1>
+                        <p class="page-subtitle">Organize, prioritize, and track your tasks effortlessly</p>
+                    </div>
+                </div>
+
+                <div class="topbar-actions">
+                    {% if has_active_filters %}
+                    <a href="{{ url_for('home') }}" class="btn btn-ghost">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                            <path d="M3 3v5h5"></path>
+                        </svg>
+                        <span>Reset Filters</span>
+                    </a>
+                    {% endif %}
+                    <button type="button" class="btn btn-primary" data-action="open-create">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>Add Task</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Flash Messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="flash-stack" id="flash-stack" aria-live="polite">
+                    {% for category, message in messages %}
+                    <div class="flash-alert flash-{{ category }}" role="alert">
+                        <span class="flash-icon" aria-hidden="true">
+                            {% if category == 'error' %}
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="15" y1="9" x2="9" y2="15"></line>
+                                <line x1="9" y1="9" x2="15" y2="15"></line>
+                            </svg>
+                            {% else %}
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                            </svg>
+                            {% endif %}
+                        </span>
+                        <span class="flash-message">{{ message }}</span>
+                        <button type="button" class="flash-close" aria-label="Dismiss message">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            {% endwith %}
+
+            <main class="main-content">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    {% include 'partials/modals.html' %}
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+
+</html>
