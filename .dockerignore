@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .git/
 .gitignore
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+.vscode/
