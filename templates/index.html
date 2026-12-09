@@ -1,403 +1,263 @@
-{% extends "base.html" %}
+<!DOCTYPE html>
+<html lang="en">
 
-{% block content %}
-<!-- Statistics Overview Cards -->
-<section class="stats-grid" aria-label="Task Statistics">
-    <a href="{{ url_for('home') }}" class="stat-card stat-card-total">
-        <div class="stat-card-body">
-            <span class="stat-label">Total Tasks</span>
-            <strong class="stat-value">{{ stats.total }}</strong>
-            <span class="stat-hint">All tracked tasks</span>
-        </div>
-        <span class="stat-icon stat-icon-indigo" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-                <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-            </svg>
-        </span>
-    </a>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Study Planner</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
 
-    <a href="{{ url_for('home', status='Completed') }}" class="stat-card stat-card-completed">
-        <div class="stat-card-body">
-            <span class="stat-label">Completed Tasks</span>
-            <strong class="stat-value">{{ stats.completed }}</strong>
-            <span class="stat-hint">{{ stats.completion_pct }}% completion rate</span>
-        </div>
-        <span class="stat-icon stat-icon-emerald" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-            </svg>
-        </span>
-    </a>
+<body>
+    <div class="planner-page">
+        <!-- Header Banner -->
+        <header class="planner-header">
+            <div class="header-brand">
+                <span class="date-eyebrow">{{ today_label }}</span>
+                <h1>Daily Study Planner</h1>
+                <p>Plan your daily study tasks, focus on one subject at a time, and track completion.</p>
+            </div>
 
-    <a href="{{ url_for('home', status='Pending') }}" class="stat-card stat-card-pending">
-        <div class="stat-card-body">
-            <span class="stat-label">Pending Tasks</span>
-            <strong class="stat-value">{{ stats.pending }}</strong>
-            <span class="stat-hint">{{ stats.on_track_pending }} on track</span>
-        </div>
-        <span class="stat-icon stat-icon-blue" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-            </svg>
-        </span>
-    </a>
-
-    <a href="{{ url_for('home', status='Overdue') }}" class="stat-card stat-card-overdue {% if stats.overdue > 0 %}has-alert{% endif %}">
-        <div class="stat-card-body">
-            <span class="stat-label">Overdue Tasks</span>
-            <strong class="stat-value">{{ stats.overdue }}</strong>
-            <span class="stat-hint">{% if stats.overdue > 0 %}Needs immediate attention{% else %}Everything on schedule{% endif %}</span>
-        </div>
-        <span class="stat-icon stat-icon-rose" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                <line x1="12" y1="9" x2="12" y2="13"></line>
-                <line x1="12" y1="17" x2="12.01" y2="17"></line>
-            </svg>
-        </span>
-    </a>
-</section>
-
-<!-- Dashboard Insights Panel -->
-<section class="insights-card" aria-label="Productivity Insights">
-    <div class="insights-header">
-        <div>
-            <h2 class="section-heading">Productivity Insights</h2>
-            <p class="section-subheading">Real-time completion progress across your task workspace</p>
-        </div>
-        <div class="completion-callout">
-            <span class="completion-percent">{{ stats.completion_pct }}%</span>
-            <span class="completion-caption">Completed</span>
-        </div>
-    </div>
-
-    <div class="progress-track" role="progressbar" aria-valuenow="{{ stats.completion_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Task completion progress">
-        {% if stats.total > 0 %}
-            {% if stats.completion_pct > 0 %}
-            <div class="progress-segment progress-completed" style="width: {{ stats.completion_pct }}%;" title="Completed: {{ stats.completed }}"></div>
-            {% endif %}
-            {% if stats.on_track_pct > 0 %}
-            <div class="progress-segment progress-pending" style="width: {{ stats.on_track_pct }}%;" title="On-track Pending: {{ stats.on_track_pending }}"></div>
-            {% endif %}
-            {% if stats.overdue_pct > 0 %}
-            <div class="progress-segment progress-overdue" style="width: {{ stats.overdue_pct }}%;" title="Overdue: {{ stats.overdue }}"></div>
-            {% endif %}
-        {% endif %}
-    </div>
-
-    <div class="insights-legend">
-        <div class="legend-item">
-            <span class="legend-dot legend-dot-completed"></span>
-            <span>Completed: <strong>{{ stats.completed }}</strong></span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-dot legend-dot-pending"></span>
-            <span>Pending: <strong>{{ stats.pending }}</strong></span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-dot legend-dot-overdue"></span>
-            <span>Overdue: <strong>{{ stats.overdue }}</strong></span>
-        </div>
-    </div>
-</section>
-
-<!-- Search, Filters & View Controls -->
-<section class="toolbar-card" aria-label="Search and Filter Tasks">
-    <form id="filter-form" class="filter-form" method="GET" action="{{ url_for('home') }}">
-        <div class="search-input-wrap">
-            <span class="search-icon" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-            </span>
-            <input type="search"
-                   id="search-input"
-                   name="q"
-                   value="{{ filters.q }}"
-                   class="form-control search-control"
-                   placeholder="Search tasks by title..."
-                   aria-label="Search tasks by title">
-        </div>
-
-        <div class="filter-controls">
-            <select name="status" id="filter-status" class="form-control filter-select" aria-label="Filter by status">
-                <option value="All" {% if filters.status == 'All' %}selected{% endif %}>Status: All</option>
-                <option value="Pending" {% if filters.status == 'Pending' %}selected{% endif %}>Status: Pending</option>
-                <option value="Completed" {% if filters.status == 'Completed' %}selected{% endif %}>Status: Completed</option>
-                <option value="Overdue" {% if filters.status == 'Overdue' %}selected{% endif %}>Status: Overdue</option>
-            </select>
-
-            <select name="priority" id="filter-priority" class="form-control filter-select" aria-label="Filter by priority">
-                <option value="All" {% if filters.priority == 'All' %}selected{% endif %}>Priority: All</option>
-                {% for prio in priorities %}
-                <option value="{{ prio }}" {% if filters.priority == prio %}selected{% endif %}>Priority: {{ prio }}</option>
-                {% endfor %}
-            </select>
-
-            <select name="category" id="filter-category" class="form-control filter-select" aria-label="Filter by category">
-                <option value="All" {% if filters.category == 'All' %}selected{% endif %}>Category: All</option>
-                {% for cat in categories %}
-                <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>Category: {{ cat }}</option>
-                {% endfor %}
-            </select>
-
-            <select name="sort" id="filter-sort" class="form-control filter-select" aria-label="Sort tasks">
-                <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Sort: Newest First</option>
-                <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Sort: Oldest First</option>
-                <option value="due_date" {% if filters.sort == 'due_date' %}selected{% endif %}>Sort: Due Date</option>
-            </select>
-
-            <button type="submit" class="btn btn-secondary">Apply</button>
-        </div>
-    </form>
-
-    <div class="toolbar-meta">
-        <p class="results-summary">
-            Showing <strong>{{ tasks|length }}</strong>
-            {% if tasks|length == 1 %}task{% else %}tasks{% endif %}
-            {% if has_active_filters %}(filtered from {{ stats.total }} total){% endif %}
-        </p>
-
-        <div class="view-toggle" role="group" aria-label="Task display layout">
-            <button type="button" class="view-toggle-btn active" data-view-mode="cards" id="view-cards-btn" aria-pressed="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                <span>Cards</span>
-            </button>
-            <button type="button" class="view-toggle-btn" data-view-mode="table" id="view-table-btn" aria-pressed="false">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6"></line>
-                    <line x1="8" y1="12" x2="21" y2="12"></line>
-                    <line x1="8" y1="18" x2="21" y2="18"></line>
-                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                </svg>
-                <span>Table</span>
-            </button>
-        </div>
-    </div>
-</section>
-
-<!-- Task List Section -->
-{% if tasks %}
-    <!-- Embedded JSON payloads for safe modal hydration -->
-    {% for task in tasks %}
-    <script type="application/json" id="task-json-{{ task['id'] }}">{{ task | tojson }}</script>
-    {% endfor %}
-
-    <!-- Cards View -->
-    <section class="tasks-grid" id="tasks-cards-view" aria-label="Tasks Card View">
-        {% for task in tasks %}
-        <article class="task-card {% if task['is_completed'] %}is-completed{% elif task['is_overdue'] %}is-overdue{% endif %}">
-            <div class="task-card-top">
-                <div class="task-badges">
-                    <span class="badge badge-priority-{{ task['priority']|lower }}">{{ task['priority'] }}</span>
-                    <span class="badge badge-category">{{ task['category'] }}</span>
-                    {% if task['is_completed'] %}
-                        <span class="badge badge-status-completed">Completed</span>
-                    {% elif task['is_overdue'] %}
-                        <span class="badge badge-status-overdue">
-                            Overdue{% if task['overdue_days'] > 0 %} ({{ task['overdue_days'] }}d){% endif %}
-                        </span>
-                    {% elif task['is_due_today'] %}
-                        <span class="badge badge-status-today">Due Today</span>
-                    {% else %}
-                        <span class="badge badge-status-pending">Pending</span>
-                    {% endif %}
+            <div class="header-summary">
+                <div class="summary-numbers">
+                    <div class="summary-stat">
+                        <span class="summary-val">{{ stats.total }}</span>
+                        <span class="summary-lbl">Total</span>
+                    </div>
+                    <div class="summary-stat">
+                        <span class="summary-val val-teal">{{ stats.completed }}</span>
+                        <span class="summary-lbl">Done</span>
+                    </div>
+                    <div class="summary-stat">
+                        <span class="summary-val val-amber">{{ stats.pending }}</span>
+                        <span class="summary-lbl">Pending</span>
+                    </div>
                 </div>
+                <div class="summary-progress">
+                    <div class="summary-progress-text">
+                        <span>Daily Progress</span>
+                        <strong>{{ stats.completion_pct }}%</strong>
+                    </div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width: {{ stats.completion_pct }}%;"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
 
-                <form method="POST" action="{{ url_for('toggle_task', task_id=task['id']) }}" class="toggle-form">
-                    <input type="hidden" name="filter_q" value="{{ filters.q }}">
-                    <input type="hidden" name="filter_status" value="{{ filters.status }}">
-                    <input type="hidden" name="filter_priority" value="{{ filters.priority }}">
-                    <input type="hidden" name="filter_category" value="{{ filters.category }}">
-                    <input type="hidden" name="filter_sort" value="{{ filters.sort }}">
-                    <button type="submit"
-                            class="status-check-btn {% if task['is_completed'] %}checked{% endif %}"
-                            title="{% if task['is_completed'] %}Mark as Pending{% else %}Mark as Completed{% endif %}"
-                            aria-label="{% if task['is_completed'] %}Mark {{ task['task'] }} as pending{% else %}Mark {{ task['task'] }} as completed{% endif %}">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
-                    </button>
+        <!-- Flash Feedback -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="alerts-area" aria-live="polite">
+                {% for category, message in messages %}
+                <div class="alert alert-{{ category }}" role="alert">
+                    <span>{{ message }}</span>
+                    <button type="button" class="alert-close" aria-label="Dismiss">&times;</button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endwith %}
+
+        <!-- Two-Column Study Planner Workspace -->
+        <main class="planner-grid">
+            <!-- Left Column: Add New Study Task -->
+            <section class="composer-card" aria-label="Add Study Task">
+                <h2 class="panel-title">Add Study Task</h2>
+                <p class="panel-subtitle">Schedule a topic for today or upcoming exams.</p>
+
+                <form action="{{ url_for('add_task') }}" method="POST" class="study-form" id="add-task-form">
+                    <input type="hidden" name="current_filter" value="{{ active_filter }}">
+                    <input type="hidden" name="current_q" value="{{ q }}">
+
+                    <div class="field">
+                        <label for="add-task">Study Topic <span class="req">*</span></label>
+                        <input type="text"
+                               id="add-task"
+                               name="task"
+                               placeholder="e.g., Practice Docker & Jenkins pipeline"
+                               maxlength="200"
+                               required>
+                    </div>
+
+                    <div class="field">
+                        <label for="add-subject">Subject</label>
+                        <input type="text"
+                               id="add-subject"
+                               name="subject"
+                               placeholder="e.g., INT361 DevOps"
+                               maxlength="60"
+                               value="General">
+                    </div>
+
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="add-date">Study Date</label>
+                            <input type="date" id="add-date" name="due_date" value="{{ today_str }}">
+                        </div>
+
+                        <div class="field">
+                            <label for="add-priority">Priority</label>
+                            <select id="add-priority" name="priority">
+                                {% for p in priorities %}
+                                <option value="{{ p }}" {% if p == 'Medium' %}selected{% endif %}>{{ p }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-submit">Add to Study Plan</button>
                 </form>
-            </div>
+            </section>
 
-            <div class="task-card-content">
-                <h3 class="task-title">
-                    <button type="button" class="task-title-btn" data-action="view" data-task-id="{{ task['id'] }}">
-                        {{ task['task'] }}
-                    </button>
-                </h3>
-                {% if task['description'] %}
-                <p class="task-description-preview">{{ task['description'] }}</p>
-                {% else %}
-                <p class="task-description-preview task-description-empty">No description provided.</p>
-                {% endif %}
-            </div>
+            <!-- Right Column: Study Schedule List -->
+            <section class="schedule-card" aria-label="Study Schedule">
+                <div class="schedule-top">
+                    <div class="filter-tabs" role="navigation" aria-label="Filter study tasks">
+                        <a href="{{ url_for('home', q=q) if q else url_for('home') }}"
+                           class="tab-link {% if active_filter == 'all' %}active{% endif %}">
+                            All <span>{{ stats.total }}</span>
+                        </a>
+                        <a href="{{ url_for('home', filter='today', q=q) if q else url_for('home', filter='today') }}"
+                           class="tab-link {% if active_filter == 'today' %}active{% endif %}">
+                            Today <span>{{ stats.today }}</span>
+                        </a>
+                        <a href="{{ url_for('home', filter='pending', q=q) if q else url_for('home', filter='pending') }}"
+                           class="tab-link {% if active_filter == 'pending' %}active{% endif %}">
+                            Pending <span>{{ stats.pending }}</span>
+                        </a>
+                        <a href="{{ url_for('home', filter='completed', q=q) if q else url_for('home', filter='completed') }}"
+                           class="tab-link {% if active_filter == 'completed' %}active{% endif %}">
+                            Done <span>{{ stats.completed }}</span>
+                        </a>
+                    </div>
 
-            <div class="task-card-footer">
-                <div class="task-due-meta {% if task['is_overdue'] %}text-overdue{% elif task['is_due_today'] %}text-today{% endif %}">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                    </svg>
-                    <span>
-                        {% if task['due_date_display'] %}
-                            {{ task['due_date_display'] }}
-                        {% else %}
-                            No due date
+                    <form method="GET" action="{{ url_for('home') }}" class="search-box">
+                        {% if active_filter != 'all' %}
+                        <input type="hidden" name="filter" value="{{ active_filter }}">
                         {% endif %}
-                    </span>
+                        <input type="search"
+                               name="q"
+                               value="{{ q }}"
+                               placeholder="Search topic or subject..."
+                               aria-label="Search study tasks">
+                        <button type="submit" class="btn-search">Search</button>
+                        {% if q %}
+                        <a href="{{ url_for('home', filter=active_filter) if active_filter != 'all' else url_for('home') }}" class="btn-clear">Clear</a>
+                        {% endif %}
+                    </form>
                 </div>
 
-                <div class="task-actions">
-                    <button type="button" class="action-btn" data-action="view" data-task-id="{{ task['id'] }}" title="View Details" aria-label="View details for {{ task['task'] }}">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
-                    </button>
-                    <button type="button" class="action-btn" data-action="edit" data-task-id="{{ task['id'] }}" title="Edit Task" aria-label="Edit {{ task['task'] }}">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                        </svg>
-                    </button>
-                    <button type="button" class="action-btn action-btn-danger" data-action="delete" data-task-id="{{ task['id'] }}" title="Delete Task" aria-label="Delete {{ task['task'] }}">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="3 6 5 6 21 6"></polyline>
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                        </svg>
-                    </button>
-                </div>
-            </div>
-        </article>
-        {% endfor %}
-    </section>
-
-    <!-- Table View -->
-    <section class="table-card" id="tasks-table-view" aria-label="Tasks Table View" hidden>
-        <div class="table-responsive">
-            <table class="tasks-table">
-                <thead>
-                    <tr>
-                        <th class="col-check">Done</th>
-                        <th>Task</th>
-                        <th>Category</th>
-                        <th>Priority</th>
-                        <th>Due Date</th>
-                        <th>Status</th>
-                        <th class="col-actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
+                {% if tasks %}
+                <ul class="task-list">
                     {% for task in tasks %}
-                    <tr class="{% if task['is_completed'] %}row-completed{% elif task['is_overdue'] %}row-overdue{% endif %}">
-                        <td class="col-check">
-                            <form method="POST" action="{{ url_for('toggle_task', task_id=task['id']) }}" class="toggle-form">
-                                <input type="hidden" name="filter_q" value="{{ filters.q }}">
-                                <input type="hidden" name="filter_status" value="{{ filters.status }}">
-                                <input type="hidden" name="filter_priority" value="{{ filters.priority }}">
-                                <input type="hidden" name="filter_category" value="{{ filters.category }}">
-                                <input type="hidden" name="filter_sort" value="{{ filters.sort }}">
+                    <li class="task-item {% if task['is_completed'] %}is-done{% elif task['is_overdue'] %}is-overdue{% endif %}">
+                        <!-- Display Row -->
+                        <div class="task-main" id="view-row-{{ task['id'] }}">
+                            <form method="POST" action="{{ url_for('toggle_task', task_id=task['id']) }}" class="check-form">
+                                <input type="hidden" name="current_filter" value="{{ active_filter }}">
+                                <input type="hidden" name="current_q" value="{{ q }}">
                                 <button type="submit"
-                                        class="status-check-btn {% if task['is_completed'] %}checked{% endif %}"
+                                        class="check-circle {% if task['is_completed'] %}checked{% endif %}"
                                         title="{% if task['is_completed'] %}Mark as Pending{% else %}Mark as Completed{% endif %}"
-                                        aria-label="{% if task['is_completed'] %}Mark {{ task['task'] }} as pending{% else %}Mark {{ task['task'] }} as completed{% endif %}">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
+                                        aria-label="Toggle {{ task['task'] }}">
+                                    &#10003;
                                 </button>
                             </form>
-                        </td>
-                        <td>
-                            <button type="button" class="table-title-btn" data-action="view" data-task-id="{{ task['id'] }}">
-                                {{ task['task'] }}
-                            </button>
-                            {% if task['description'] %}
-                            <p class="table-desc">{{ task['description'] }}</p>
-                            {% endif %}
-                        </td>
-                        <td><span class="badge badge-category">{{ task['category'] }}</span></td>
-                        <td><span class="badge badge-priority-{{ task['priority']|lower }}">{{ task['priority'] }}</span></td>
-                        <td>
-                            <span class="{% if task['is_overdue'] %}text-overdue{% elif task['is_due_today'] %}text-today{% endif %}">
-                                {{ task['due_date_display'] if task['due_date_display'] else 'No due date' }}
-                            </span>
-                        </td>
-                        <td>
-                            {% if task['is_completed'] %}
-                                <span class="badge badge-status-completed">Completed</span>
-                            {% elif task['is_overdue'] %}
-                                <span class="badge badge-status-overdue">Overdue</span>
-                            {% elif task['is_due_today'] %}
-                                <span class="badge badge-status-today">Due Today</span>
-                            {% else %}
-                                <span class="badge badge-status-pending">Pending</span>
-                            {% endif %}
-                        </td>
-                        <td class="col-actions">
-                            <div class="task-actions task-actions-end">
-                                <button type="button" class="action-btn" data-action="view" data-task-id="{{ task['id'] }}" title="View Details" aria-label="View details for {{ task['task'] }}">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                        <circle cx="12" cy="12" r="3"></circle>
-                                    </svg>
-                                </button>
-                                <button type="button" class="action-btn" data-action="edit" data-task-id="{{ task['id'] }}" title="Edit Task" aria-label="Edit {{ task['task'] }}">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                                    </svg>
-                                </button>
-                                <button type="button" class="action-btn action-btn-danger" data-action="delete" data-task-id="{{ task['id'] }}" title="Delete Task" aria-label="Delete {{ task['task'] }}">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <polyline points="3 6 5 6 21 6"></polyline>
-                                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                    </svg>
-                                </button>
+
+                            <div class="task-info">
+                                <p class="task-name">{{ task['task'] }}</p>
+                                <div class="task-tags">
+                                    <span class="tag tag-subject">{{ task['subject'] }}</span>
+                                    <span class="tag tag-priority-{{ task['priority']|lower }}">{{ task['priority'] }}</span>
+                                    {% if task['is_completed'] %}
+                                        <span class="tag tag-done">Completed</span>
+                                    {% elif task['is_overdue'] %}
+                                        <span class="tag tag-overdue">Overdue &middot; {{ task['due_date_display'] }}</span>
+                                    {% elif task['is_today'] %}
+                                        <span class="tag tag-today">Today</span>
+                                    {% elif task['due_date_display'] %}
+                                        <span class="tag tag-date">{{ task['due_date_display'] }}</span>
+                                    {% endif %}
+                                </div>
                             </div>
-                        </td>
-                    </tr>
+
+                            <div class="row-actions" id="actions-row-{{ task['id'] }}">
+                                <button type="button" class="btn-inline" data-edit-toggle="{{ task['id'] }}">Edit</button>
+                                <button type="button" class="btn-inline btn-inline-danger" data-delete-toggle="{{ task['id'] }}">Delete</button>
+                            </div>
+
+                            <!-- Inline Delete Confirm -->
+                            <div class="delete-confirm" id="delete-confirm-{{ task['id'] }}" hidden>
+                                <span>Delete?</span>
+                                <form method="POST" action="{{ url_for('delete_task', task_id=task['id']) }}">
+                                    <input type="hidden" name="current_filter" value="{{ active_filter }}">
+                                    <input type="hidden" name="current_q" value="{{ q }}">
+                                    <button type="submit" class="btn-inline btn-confirm-yes">Yes</button>
+                                </form>
+                                <button type="button" class="btn-inline" data-delete-cancel="{{ task['id'] }}">No</button>
+                            </div>
+                        </div>
+
+                        <!-- Inline Edit Panel -->
+                        <form method="POST"
+                              action="{{ url_for('edit_task', task_id=task['id']) }}"
+                              class="inline-edit-form"
+                              id="edit-row-{{ task['id'] }}"
+                              hidden>
+                            <input type="hidden" name="current_filter" value="{{ active_filter }}">
+                            <input type="hidden" name="current_q" value="{{ q }}">
+
+                            <div class="edit-grid">
+                                <input type="text"
+                                       name="task"
+                                       value="{{ task['task'] }}"
+                                       placeholder="Study topic"
+                                       maxlength="200"
+                                       required>
+                                <input type="text"
+                                       name="subject"
+                                       value="{{ task['subject'] }}"
+                                       placeholder="Subject"
+                                       maxlength="60">
+                                <input type="date" name="due_date" value="{{ task['due_date'] }}">
+                                <select name="priority">
+                                    {% for p in priorities %}
+                                    <option value="{{ p }}" {% if task['priority'] == p %}selected{% endif %}>{{ p }}</option>
+                                    {% endfor %}
+                                </select>
+                                <select name="status">
+                                    {% for s in statuses %}
+                                    <option value="{{ s }}" {% if task['status'] == s %}selected{% endif %}>{{ s }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="edit-buttons">
+                                <button type="submit" class="btn-save">Save Changes</button>
+                                <button type="button" class="btn-cancel" data-edit-cancel="{{ task['id'] }}">Cancel</button>
+                            </div>
+                        </form>
+                    </li>
                     {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </section>
-{% else %}
-    <section class="empty-state" aria-label="No tasks found">
-        <div class="empty-state-icon" aria-hidden="true">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 11l3 3L22 4"></path>
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-            </svg>
-        </div>
-        {% if has_active_filters %}
-            <h2>No matching tasks found</h2>
-            <p>Try adjusting your search query or clearing your active filters to see all tasks.</p>
-            <div class="empty-state-actions">
-                <a href="{{ url_for('home') }}" class="btn btn-secondary">Clear Filters</a>
-                <button type="button" class="btn btn-primary" data-action="open-create">Add New Task</button>
-            </div>
-        {% else %}
-            <h2>Your workspace is clear</h2>
-            <p>Create your first task with a category, priority, and due date to start tracking progress.</p>
-            <div class="empty-state-actions">
-                <button type="button" class="btn btn-primary" data-action="open-create">Create First Task</button>
-            </div>
-        {% endif %}
-    </section>
-{% endif %}
-{% endblock %}
+                </ul>
+                {% else %}
+                <div class="empty-box">
+                    <h3>No study tasks here</h3>
+                    <p>
+                        {% if q or active_filter != 'all' %}
+                        Try switching tabs or clearing your search query.
+                        {% else %}
+                        Use the form on the left to add your first study task for today.
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+
+</html>
