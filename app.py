@@ -1,38 +1,41 @@
 from datetime import date, datetime
+import logging
 import os
 import sqlite3
+import sys
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "tasks.db")
 
-ALLOWED_CATEGORIES = ["Work", "Personal", "Study", "Shopping", "Other"]
 ALLOWED_PRIORITIES = ["High", "Medium", "Low"]
 ALLOWED_STATUSES = ["Pending", "Completed"]
-ALLOWED_STATUS_FILTERS = ["All", "Pending", "Completed", "Overdue"]
-ALLOWED_SORTS = ["newest", "oldest", "due_date"]
+ALLOWED_FILTERS = ["all", "today", "pending", "completed"]
 
-SORT_CLAUSES = {
-    "newest": "created_at DESC, id DESC",
-    "oldest": "created_at ASC, id ASC",
-    "due_date": "CASE WHEN due_date IS NULL OR due_date = '' THEN 1 ELSE 0 END ASC, due_date ASC, id DESC",
-}
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
+logger = logging.getLogger("daily_study_planner")
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "taskflow-dev-secret-key")
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "daily-study-planner-secret")
 app.config["DATABASE_PATH"] = os.environ.get("DATABASE_PATH", DEFAULT_DB_PATH)
 
 
 def get_db_connection():
-    """Return a SQLite connection configured with dictionary-style Row access."""
+    """Return a SQLite connection with dictionary-style row access."""
     conn = sqlite3.connect(app.config["DATABASE_PATH"])
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    """Initialize the tasks table and safely migrate existing schemas without data loss."""
+    """Initialize SQLite schema and safely migrate older databases without losing data."""
     conn = get_db_connection()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -41,8 +44,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             task TEXT NOT NULL,
-            description TEXT NOT NULL DEFAULT '',
-            category TEXT NOT NULL DEFAULT 'Other',
+            subject TEXT NOT NULL DEFAULT 'General',
             priority TEXT NOT NULL DEFAULT 'Medium',
             due_date TEXT,
             status TEXT NOT NULL DEFAULT 'Pending',
@@ -57,8 +59,7 @@ def init_db():
     }
 
     migrations = [
-        ("description", "ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''"),
-        ("category", "ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'"),
+        ("subject", "ALTER TABLE tasks ADD COLUMN subject TEXT NOT NULL DEFAULT 'General'"),
         ("priority", "ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'Medium'"),
         ("due_date", "ALTER TABLE tasks ADD COLUMN due_date TEXT"),
         ("status", "ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'Pending'"),
@@ -66,83 +67,83 @@ def init_db():
         ("updated_at", "ALTER TABLE tasks ADD COLUMN updated_at TEXT"),
     ]
 
-    for col_name, alter_sql in migrations:
+    for col_name, sql in migrations:
         if col_name not in existing_cols:
-            conn.execute(alter_sql)
+            conn.execute(sql)
+            logger.info("Migrated database: added column '%s'", col_name)
 
-    # Safely backfill metadata on pre-existing rows while preserving id and task text.
+    conn.execute(
+        "UPDATE tasks SET subject = 'General' WHERE subject IS NULL OR subject = ''"
+    )
+    conn.execute(
+        "UPDATE tasks SET priority = 'Medium' WHERE priority IS NULL OR priority = ''"
+    )
+    conn.execute(
+        "UPDATE tasks SET status = 'Pending' WHERE status IS NULL OR status = ''"
+    )
     conn.execute(
         "UPDATE tasks SET created_at = ? WHERE created_at IS NULL OR created_at = ''",
         (now_str,),
     )
     conn.execute(
-        "UPDATE tasks SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''",
-    )
-    conn.execute(
-        "UPDATE tasks SET status = 'Pending' WHERE status IS NULL OR status = ''",
-    )
-    conn.execute(
-        "UPDATE tasks SET priority = 'Medium' WHERE priority IS NULL OR priority = ''",
-    )
-    conn.execute(
-        "UPDATE tasks SET category = 'Other' WHERE category IS NULL OR category = ''",
-    )
-    conn.execute(
-        "UPDATE tasks SET description = '' WHERE description IS NULL",
+        "UPDATE tasks SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''"
     )
 
     conn.commit()
     conn.close()
 
 
-def validate_task_form(form):
-    """Validate incoming add/edit task form fields and return (cleaned_data, errors)."""
-    title = (form.get("task") or "").strip()
-    description = (form.get("description") or "").strip()
-    category = (form.get("category") or "Other").strip()
-    priority = (form.get("priority") or "Medium").strip()
-    due_date = (form.get("due_date") or "").strip()
-    status = (form.get("status") or "Pending").strip()
+def validate_study_task(data, partial=False, existing=None):
+    """Validate incoming form or JSON study task data."""
+    existing = dict(existing) if existing else {}
+
+    def pick(key, default=""):
+        if key in data and data.get(key) is not None:
+            return data.get(key)
+        if partial and key in existing:
+            return existing[key]
+        return default
+
+    title = str(pick("task", "")).strip()
+    subject = str(pick("subject", "General")).strip() or "General"
+    priority = str(pick("priority", "Medium")).strip() or "Medium"
+    status = str(pick("status", "Pending")).strip() or "Pending"
+    raw_date = pick("due_date", "")
+    due_date = str(raw_date).strip() if raw_date is not None else ""
 
     errors = []
     if not title:
-        errors.append("Task title is required and cannot be blank.")
+        errors.append("Study topic is required.")
     elif len(title) > 200:
-        errors.append("Task title must be 200 characters or fewer.")
+        errors.append("Study topic must be 200 characters or fewer.")
 
-    if len(description) > 2000:
-        errors.append("Description must be 2000 characters or fewer.")
-
-    if category not in ALLOWED_CATEGORIES:
-        errors.append("Please choose a valid category.")
+    if len(subject) > 60:
+        errors.append("Subject must be 60 characters or fewer.")
 
     if priority not in ALLOWED_PRIORITIES:
-        errors.append("Please choose a valid priority.")
+        errors.append("Priority must be High, Medium, or Low.")
 
     if status not in ALLOWED_STATUSES:
-        errors.append("Please choose a valid status.")
+        errors.append("Status must be Pending or Completed.")
 
     if due_date:
         try:
             datetime.strptime(due_date, "%Y-%m-%d")
         except ValueError:
-            errors.append("Due date must be a valid date (YYYY-MM-DD).")
+            errors.append("Study date must be in YYYY-MM-DD format.")
     else:
         due_date = None
 
-    cleaned = {
+    return {
         "task": title,
-        "description": description,
-        "category": category,
+        "subject": subject,
         "priority": priority,
         "due_date": due_date,
         "status": status,
-    }
-    return cleaned, errors
+    }, errors
 
 
 def format_date_label(date_str):
-    """Format YYYY-MM-DD into a readable label like 'Dec 02, 2026'."""
     if not date_str:
         return ""
     try:
@@ -151,225 +152,134 @@ def format_date_label(date_str):
         return date_str
 
 
-def format_timestamp_label(ts_str):
-    """Format 'YYYY-MM-DD HH:MM:SS' into a readable timestamp."""
-    if not ts_str:
-        return ""
-    try:
-        return datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S").strftime("%b %d, %Y at %I:%M %p")
-    except ValueError:
-        return ts_str
-
-
-def enrich_task(row, today_date):
-    """Convert a SQLite row to a dictionary enriched with due-date and status metadata."""
+def enrich_task(row, today_str):
     item = dict(row)
-    today_str = today_date.isoformat()
-    is_completed = item["status"] == "Completed"
     due_str = item.get("due_date") or ""
+    is_completed = item.get("status") == "Completed"
 
-    is_overdue = False
-    is_due_today = False
-    overdue_days = 0
-
-    if due_str and not is_completed:
-        if due_str < today_str:
-            is_overdue = True
-            try:
-                parsed_due = datetime.strptime(due_str, "%Y-%m-%d").date()
-                overdue_days = (today_date - parsed_due).days
-            except ValueError:
-                overdue_days = 0
-        elif due_str == today_str:
-            is_due_today = True
-
-    item["is_completed"] = is_completed
-    item["is_overdue"] = is_overdue
-    item["is_due_today"] = is_due_today
-    item["overdue_days"] = overdue_days
+    item["subject"] = item.get("subject") or "General"
     item["due_date"] = due_str
     item["due_date_display"] = format_date_label(due_str)
-    item["created_at_display"] = format_timestamp_label(item.get("created_at"))
-    item["updated_at_display"] = format_timestamp_label(item.get("updated_at"))
+    item["is_completed"] = is_completed
+    item["is_today"] = bool(due_str and due_str == today_str)
+    item["is_overdue"] = bool(due_str and not is_completed and due_str < today_str)
     return item
 
 
-def build_redirect_url():
-    """Preserve active search, filter, and sort query parameters across POST redirects."""
-    params = {}
-    mapping = [
-        ("q", "filter_q"),
-        ("status", "filter_status"),
-        ("priority", "filter_priority"),
-        ("category", "filter_category"),
-        ("sort", "filter_sort"),
-    ]
-    for query_key, form_key in mapping:
-        val = (request.form.get(form_key) or request.args.get(query_key) or "").strip()
-        if not val:
-            continue
-        if query_key in ("status", "priority", "category") and val == "All":
-            continue
-        if query_key == "sort" and val == "newest":
-            continue
-        params[query_key] = val
-
-    return url_for("home", **params)
-
-
-def get_dashboard_stats(conn, today_str):
-    """Fetch aggregate task metrics and per-category counts from SQLite."""
-    stats_row = conn.execute(
+def get_stats(conn, today_str):
+    row = conn.execute(
         """
         SELECT
             COUNT(*) AS total,
             COALESCE(SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END), 0) AS completed,
             COALESCE(SUM(CASE WHEN status != 'Completed' THEN 1 ELSE 0 END), 0) AS pending,
-            COALESCE(SUM(
-                CASE WHEN status != 'Completed' AND due_date IS NOT NULL AND due_date != '' AND due_date < ?
-                THEN 1 ELSE 0 END
-            ), 0) AS overdue
+            COALESCE(SUM(CASE WHEN due_date = ? THEN 1 ELSE 0 END), 0) AS today
         FROM tasks
         """,
         (today_str,),
     ).fetchone()
 
-    total = stats_row["total"] or 0
-    completed = stats_row["completed"] or 0
-    pending = stats_row["pending"] or 0
-    overdue = stats_row["overdue"] or 0
-    on_track_pending = max(0, pending - overdue)
+    total = row["total"] or 0
+    completed = row["completed"] or 0
+    pending = row["pending"] or 0
+    today_count = row["today"] or 0
     completion_pct = round((completed / total) * 100) if total > 0 else 0
-    on_track_pct = round((on_track_pending / total) * 100) if total > 0 else 0
-    overdue_pct = max(0, 100 - completion_pct - on_track_pct) if total > 0 and overdue > 0 else 0
-
-    category_rows = conn.execute(
-        "SELECT category, COUNT(*) AS count FROM tasks GROUP BY category"
-    ).fetchall()
-    category_counts = {cat: 0 for cat in ALLOWED_CATEGORIES}
-    for row in category_rows:
-        if row["category"] in category_counts:
-            category_counts[row["category"]] = row["count"]
 
     return {
         "total": total,
         "completed": completed,
         "pending": pending,
-        "overdue": overdue,
-        "on_track_pending": on_track_pending,
+        "today": today_count,
         "completion_pct": completion_pct,
-        "on_track_pct": on_track_pct,
-        "overdue_pct": overdue_pct,
-        "category_counts": category_counts,
     }
 
 
-@app.route("/")
-def home():
-    q = request.args.get("q", "").strip()
-    status_filter = request.args.get("status", "All").strip()
-    priority_filter = request.args.get("priority", "All").strip()
-    category_filter = request.args.get("category", "All").strip()
-    sort_by = request.args.get("sort", "newest").strip()
-
-    if status_filter not in ALLOWED_STATUS_FILTERS:
-        status_filter = "All"
-    if priority_filter not in ["All"] + ALLOWED_PRIORITIES:
-        priority_filter = "All"
-    if category_filter not in ["All"] + ALLOWED_CATEGORIES:
-        category_filter = "All"
-    if sort_by not in ALLOWED_SORTS:
-        sort_by = "newest"
-
-    today_date = date.today()
-    today_str = today_date.isoformat()
+def query_tasks(args, today_str):
+    active_filter = args.get("filter", "all").strip().lower()
+    if active_filter not in ALLOWED_FILTERS:
+        active_filter = "all"
+    q = args.get("q", "").strip()
 
     where_clauses = []
     params = []
 
-    if q:
-        where_clauses.append("LOWER(task) LIKE ?")
-        params.append(f"%{q.lower()}%")
-
-    if status_filter == "Pending":
-        where_clauses.append("status != 'Completed'")
-    elif status_filter == "Completed":
-        where_clauses.append("status = 'Completed'")
-    elif status_filter == "Overdue":
-        where_clauses.append(
-            "status != 'Completed' AND due_date IS NOT NULL AND due_date != '' AND due_date < ?"
-        )
+    if active_filter == "today":
+        where_clauses.append("due_date = ?")
         params.append(today_str)
+    elif active_filter == "pending":
+        where_clauses.append("status != 'Completed'")
+    elif active_filter == "completed":
+        where_clauses.append("status = 'Completed'")
 
-    if priority_filter != "All":
-        where_clauses.append("priority = ?")
-        params.append(priority_filter)
-
-    if category_filter != "All":
-        where_clauses.append("category = ?")
-        params.append(category_filter)
+    if q:
+        where_clauses.append("(LOWER(task) LIKE ? OR LOWER(subject) LIKE ?)")
+        like_term = f"%{q.lower()}%"
+        params.extend([like_term, like_term])
 
     sql = "SELECT * FROM tasks"
     if where_clauses:
         sql += " WHERE " + " AND ".join(where_clauses)
-    sql += " ORDER BY " + SORT_CLAUSES[sort_by]
+    sql += " ORDER BY CASE WHEN status = 'Completed' THEN 1 ELSE 0 END ASC, id DESC"
 
     conn = get_db_connection()
     rows = conn.execute(sql, params).fetchall()
-    stats = get_dashboard_stats(conn, today_str)
+    stats = get_stats(conn, today_str)
     conn.close()
 
-    tasks = [enrich_task(row, today_date) for row in rows]
-    has_active_filters = any(
-        [
-            bool(q),
-            status_filter != "All",
-            priority_filter != "All",
-            category_filter != "All",
-            sort_by != "newest",
-        ]
-    )
+    tasks = [enrich_task(r, today_str) for r in rows]
+    return tasks, stats, active_filter, q
 
-    filters = {
-        "q": q,
-        "status": status_filter,
-        "priority": priority_filter,
-        "category": category_filter,
-        "sort": sort_by,
-    }
+
+def redirect_with_filters():
+    params = {}
+    f = (request.form.get("current_filter") or request.args.get("filter") or "").strip().lower()
+    q = (request.form.get("current_q") or request.args.get("q") or "").strip()
+    if f in ALLOWED_FILTERS and f != "all":
+        params["filter"] = f
+    if q:
+        params["q"] = q
+    return redirect(url_for("home", **params))
+
+
+# -------------------- Web Routes --------------------
+
+@app.route("/")
+def home():
+    today = date.today()
+    today_str = today.isoformat()
+    tasks, stats, active_filter, q = query_tasks(request.args, today_str)
 
     return render_template(
         "index.html",
         tasks=tasks,
         stats=stats,
-        filters=filters,
-        has_active_filters=has_active_filters,
-        categories=ALLOWED_CATEGORIES,
+        active_filter=active_filter,
+        q=q,
         priorities=ALLOWED_PRIORITIES,
         statuses=ALLOWED_STATUSES,
         today_str=today_str,
+        today_label=today.strftime("%A, %b %d, %Y"),
     )
 
 
 @app.route("/add", methods=["POST"])
 def add_task():
-    cleaned, errors = validate_task_form(request.form)
+    cleaned, errors = validate_study_task(request.form)
     if errors:
         for err in errors:
             flash(err, "error")
-        return redirect(build_redirect_url())
+        return redirect_with_filters()
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_db_connection()
     conn.execute(
         """
-        INSERT INTO tasks (task, description, category, priority, due_date, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO tasks (task, subject, priority, due_date, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         (
             cleaned["task"],
-            cleaned["description"],
-            cleaned["category"],
+            cleaned["subject"],
             cleaned["priority"],
             cleaned["due_date"],
             cleaned["status"],
@@ -380,36 +290,37 @@ def add_task():
     conn.commit()
     conn.close()
 
-    flash(f'Task "{cleaned["task"]}" added successfully.', "success")
-    return redirect(build_redirect_url())
+    logger.info("Added study task '%s' (%s)", cleaned["task"], cleaned["subject"])
+    flash(f'Added "{cleaned["task"]}" to your study plan.', "success")
+    return redirect_with_filters()
 
 
 @app.route("/edit/<int:task_id>", methods=["POST"])
 def edit_task(task_id):
-    cleaned, errors = validate_task_form(request.form)
-    if errors:
-        for err in errors:
-            flash(err, "error")
-        return redirect(build_redirect_url())
-
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_db_connection()
-    existing = conn.execute("SELECT id FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    existing = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if not existing:
         conn.close()
-        flash("Task not found.", "error")
-        return redirect(build_redirect_url())
+        flash("Study task not found.", "error")
+        return redirect_with_filters()
 
+    cleaned, errors = validate_study_task(request.form)
+    if errors:
+        conn.close()
+        for err in errors:
+            flash(err, "error")
+        return redirect_with_filters()
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn.execute(
         """
         UPDATE tasks
-        SET task = ?, description = ?, category = ?, priority = ?, due_date = ?, status = ?, updated_at = ?
+        SET task = ?, subject = ?, priority = ?, due_date = ?, status = ?, updated_at = ?
         WHERE id = ?
         """,
         (
             cleaned["task"],
-            cleaned["description"],
-            cleaned["category"],
+            cleaned["subject"],
             cleaned["priority"],
             cleaned["due_date"],
             cleaned["status"],
@@ -420,8 +331,9 @@ def edit_task(task_id):
     conn.commit()
     conn.close()
 
-    flash(f'Task "{cleaned["task"]}" updated successfully.', "success")
-    return redirect(build_redirect_url())
+    logger.info("Updated study task id=%s", task_id)
+    flash(f'Updated "{cleaned["task"]}".', "success")
+    return redirect_with_filters()
 
 
 @app.route("/toggle/<int:task_id>", methods=["POST"])
@@ -431,8 +343,8 @@ def toggle_task(task_id):
     row = conn.execute("SELECT id, task, status FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if not row:
         conn.close()
-        flash("Task not found.", "error")
-        return redirect(build_redirect_url())
+        flash("Study task not found.", "error")
+        return redirect_with_filters()
 
     new_status = "Pending" if row["status"] == "Completed" else "Completed"
     conn.execute(
@@ -442,8 +354,9 @@ def toggle_task(task_id):
     conn.commit()
     conn.close()
 
-    flash(f'Task "{row["task"]}" marked as {new_status.lower()}.', "success")
-    return redirect(build_redirect_url())
+    logger.info("Toggled study task id=%s to %s", task_id, new_status)
+    flash(f'Marked "{row["task"]}" as {new_status.lower()}.', "success")
+    return redirect_with_filters()
 
 
 @app.route("/delete/<int:task_id>", methods=["POST", "GET"])
@@ -452,35 +365,188 @@ def delete_task(task_id):
     row = conn.execute("SELECT id, task FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if not row:
         conn.close()
-        flash("Task not found.", "error")
-        return redirect(build_redirect_url())
+        flash("Study task not found.", "error")
+        return redirect_with_filters()
 
     conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
     conn.commit()
     conn.close()
 
-    flash(f'Task "{row["task"]}" deleted.', "success")
-    return redirect(build_redirect_url())
+    logger.info("Deleted study task id=%s", task_id)
+    flash(f'Removed "{row["task"]}".', "success")
+    return redirect_with_filters()
 
 
-@app.route("/api/tasks/<int:task_id>")
-def get_task_detail(task_id):
+# -------------------- REST API Routes (for Postman) --------------------
+
+@app.route("/api/tasks", methods=["GET"])
+def api_list_tasks():
+    today_str = date.today().isoformat()
+    tasks, _, active_filter, q = query_tasks(request.args, today_str)
+    return jsonify({"count": len(tasks), "filter": active_filter, "q": q, "tasks": tasks}), 200
+
+
+@app.route("/api/tasks", methods=["POST"])
+def api_create_task():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be valid JSON."}), 400
+
+    cleaned, errors = validate_study_task(payload)
+    if errors:
+        return jsonify({"errors": errors}), 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_db_connection()
+    cursor = conn.execute(
+        """
+        INSERT INTO tasks (task, subject, priority, due_date, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            cleaned["task"],
+            cleaned["subject"],
+            cleaned["priority"],
+            cleaned["due_date"],
+            cleaned["status"],
+            now_str,
+            now_str,
+        ),
+    )
+    new_id = cursor.lastrowid
+    conn.commit()
+    row = conn.execute("SELECT * FROM tasks WHERE id = ?", (new_id,)).fetchone()
+    conn.close()
+
+    return jsonify(
+        {
+            "message": "Study task created.",
+            "task": enrich_task(row, date.today().isoformat()),
+        }
+    ), 201
+
+
+@app.route("/api/tasks/<int:task_id>", methods=["GET"])
+def api_get_task(task_id):
     conn = get_db_connection()
     row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
     conn.close()
     if not row:
-        return jsonify({"error": "Task not found"}), 404
-    return jsonify(enrich_task(row, date.today()))
+        return jsonify({"error": "Study task not found."}), 404
+    return jsonify(enrich_task(row, date.today().isoformat())), 200
+
+
+@app.route("/api/tasks/<int:task_id>", methods=["PUT", "PATCH"])
+def api_update_task(task_id):
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be valid JSON."}), 400
+
+    conn = get_db_connection()
+    existing = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"error": "Study task not found."}), 404
+
+    cleaned, errors = validate_study_task(
+        payload, partial=(request.method == "PATCH"), existing=existing
+    )
+    if errors:
+        conn.close()
+        return jsonify({"errors": errors}), 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute(
+        """
+        UPDATE tasks
+        SET task = ?, subject = ?, priority = ?, due_date = ?, status = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            cleaned["task"],
+            cleaned["subject"],
+            cleaned["priority"],
+            cleaned["due_date"],
+            cleaned["status"],
+            now_str,
+            task_id,
+        ),
+    )
+    conn.commit()
+    updated = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    conn.close()
+
+    return jsonify(
+        {
+            "message": "Study task updated.",
+            "task": enrich_task(updated, date.today().isoformat()),
+        }
+    ), 200
+
+
+@app.route("/api/tasks/<int:task_id>/toggle", methods=["PATCH", "POST"])
+def api_toggle_task(task_id):
+    conn = get_db_connection()
+    existing = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"error": "Study task not found."}), 404
+
+    new_status = "Pending" if existing["status"] == "Completed" else "Completed"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute(
+        "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?",
+        (new_status, now_str, task_id),
+    )
+    conn.commit()
+    updated = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    conn.close()
+
+    return jsonify(
+        {
+            "message": f"Study task marked as {new_status.lower()}.",
+            "task": enrich_task(updated, date.today().isoformat()),
+        }
+    ), 200
+
+
+@app.route("/api/tasks/<int:task_id>", methods=["DELETE"])
+def api_delete_task(task_id):
+    conn = get_db_connection()
+    existing = conn.execute("SELECT id FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"error": "Study task not found."}), 404
+
+    conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"message": "Study task deleted.", "id": task_id}), 200
+
+
+@app.route("/api/stats", methods=["GET"])
+def api_stats():
+    conn = get_db_connection()
+    stats = get_stats(conn, date.today().isoformat())
+    conn.close()
+    return jsonify(stats), 200
 
 
 @app.route("/health")
 def health_check():
-    return jsonify({"status": "ok"}), 200
+    try:
+        conn = get_db_connection()
+        conn.execute("SELECT 1").fetchone()
+        conn.close()
+        return jsonify({"status": "ok", "service": "daily-study-planner"}), 200
+    except sqlite3.Error as exc:
+        logger.error("Health check error: %s", exc)
+        return jsonify({"status": "error"}), 500
 
 
-# Ensure schema initialization and migrations run even under WSGI/Flask CLI imports.
 init_db()
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
